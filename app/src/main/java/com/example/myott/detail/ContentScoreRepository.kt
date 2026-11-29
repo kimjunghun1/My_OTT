@@ -102,6 +102,13 @@ class ContentScoreRepository(private val dao: ContentScoreDao) {
 //        )
 //    }
 
+    // 마이페이지 '취향 점수 초기화' 버튼
+    // 장르 점수를 모두 0점으로 만든다 → 추천이 선호 장르만 쓰는 1단계로 돌아감
+    // (관심 있음/없음 목록 같은 콘텐츠 기록은 그대로 둔다)
+    suspend fun resetGenreScores() {
+        dao.resetAllGenreScores()
+    }
+
     // 기록이 없으면 새로 만든다 (저장은 호출한 쪽에서)
     private suspend fun getOrCreate(info: ContentInfo): ContentRecord {
         return dao.getRecord(info.movieId) ?: ContentRecord(

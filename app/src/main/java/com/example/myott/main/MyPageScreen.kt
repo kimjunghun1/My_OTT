@@ -17,19 +17,29 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.myott.AppContainer
 import kotlin.math.roundToInt
 
 // 색상 (메인 화면과 같은 다크 + 보라 계열)
@@ -39,15 +49,15 @@ private val MyPagePurple = Color(0xFF9363EB)
 private val MyPageText = Color.White
 private val MyPageSubText = Color(0xFFAAAAAA)
 
-// 원형 그래프 조각 하나: 장르 이름 + 비율(0~100) + 색
-// TODO: '보러가기' 클릭 기록 기능이 생기면, 장르별 클릭 횟수로 비율을 계산해서 이 형태로 넘겨주면 됨
+// 원형 그래프 조각 하나: 장르 이름 + 비율(0~100) + 색 + 점수
 data class GenreRatio(
     val genre: String,
     val percent: Float,
     val color: Color,
+    val score: Int = 0,
 )
 
-// 그래프 조각에 쓸 색 목록 (장르 순서대로 하나씩 사용)
+// 그래프 조각에 쓸 색 목록 (점수 높은 장르부터 하나씩, 마지막 회색은 "기타")
 val GenreChartColors = listOf(
     Color(0xFF9363EB), // 보라
     Color(0xFF4FC3F7), // 하늘
@@ -58,16 +68,31 @@ val GenreChartColors = listOf(
 )
 
 // 마이페이지 화면 (하단 탭 '마이페이지')
-// 1. 상단 멘트  2. 장르별 '보러가기' 비율 원형 그래프  3. 사용자 정보 초기화 버튼
-// 지금은 UI만 구현 — 기록이 없으므로 그래프는 빈 상태로 표시된다.
+// MainScreen에서 MyPageScreen()으로 부른다. 데이터는 MyPageViewModel이 준비한다.
 @Composable
-fun MyPageScreen(
+fun MyPageScreen(modifier: Modifier = Modifier) {
+    val app = LocalContext.current.applicationContext as AppContainer
+    val viewModel: MyPageViewModel = viewModel(
+        factory = MyPageViewModel.factory(app.contentScoreRepository, app.genreRepository)
+    )
+    val uiState by viewModel.uiState.collectAsState()
+
+    MyPageContent(
+        uiState = uiState,
+        onResetConfirm = viewModel::resetScores,
+        modifier = modifier
+    )
+}
+
+// 마이페이지 화면 내용 (데이터를 받아서 그리기만 함)
+// 1. 상단 문구  2. 장르 점수 원형 그래프  3. 취향 점수 초기화 버튼
+@Composable
+private fun MyPageContent(
+    uiState: MyPageUiState,
+    onResetConfirm: () -> Unit,
     modifier: Modifier = Modifier,
-    genreRatios: List<GenreRatio> = emptyList(), // TODO: 실제 '보러가기' 기록으로 계산한 값 연결
-    onResetClick: () -> Unit = {},               // TODO: 선호 장르 초기화 + 장르 선택 화면 이동 연결
 ) {
-    // 비율이 가장 높은 장르 (기록이 없으면 null)
-    val topGenre = genreRatios.maxByOrNull { it.percent }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -85,7 +110,7 @@ fun MyPageScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 1. 상단 멘트
+        // 1. 상단 문구 (점수 1위 장르 기준, MyPageMessages.kt)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -94,16 +119,14 @@ fun MyPageScreen(
                 .padding(20.dp)
         ) {
             Text(
-                // TODO: 장르별 멘트 정하기 (예: 애니메이션 → "십덕이시네요!")
-                text = if (topGenre == null) "아직 시청 기록이 없어요" else "${topGenre.genre} 마니아시네요!",
+                text = uiState.message.title,
                 color = MyPageText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = if (topGenre == null) "콘텐츠의 '보러가기'를 누르면 취향을 분석해 드릴게요"
-                else "가장 많이 본 장르는 ${topGenre.genre}예요",
+                text = uiState.message.subtitle,
                 color = MyPageSubText,
                 fontSize = 13.sp
             )
@@ -113,36 +136,36 @@ fun MyPageScreen(
 
         // 2. 원형 그래프
         Text(
-            text = "장르별 시청 비율",
+            text = "나의 장르 취향",
             color = MyPageText,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "'보러가기'를 누른 횟수 기준",
+            text = "관심 있음 · 상세 보기 · 검색으로 쌓인 장르 점수 기준",
             color = MyPageSubText,
             fontSize = 12.sp
         )
         Spacer(modifier = Modifier.height(20.dp))
 
         GenrePieChart(
-            ratios = genreRatios,
+            ratios = uiState.ratios,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 그래프 범례 (색 · 장르 · 비율)
-        genreRatios.forEach { ratio ->
+        // 그래프 범례 (색 · 장르 · 비율 · 점수)
+        uiState.ratios.forEach { ratio ->
             LegendRow(ratio)
         }
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // 3. 사용자 정보 초기화 버튼
+        // 3. 취향 점수 초기화 버튼 → 확인 창
         Button(
-            onClick = onResetClick,
+            onClick = { showResetDialog = true },
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MyPagePurple,
@@ -152,15 +175,33 @@ fun MyPageScreen(
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text(text = "선호 장르 다시 선택하기", fontWeight = FontWeight.Bold)
+            Text(text = "취향 점수 초기화", fontWeight = FontWeight.Bold)
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "선택한 선호 장르와 시청 기록이 초기화돼요",
+            text = "장르 점수가 모두 0점이 되고, 선호 장르만으로 추천돼요",
             color = MyPageSubText,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    // 초기화 확인 창 — '초기화'를 눌러야만 실제로 점수가 0점이 된다.
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("취향 점수 초기화") },
+            text = { Text("지금까지 쌓인 장르 점수가 모두 0점이 돼요.\n선택한 선호 장르만으로 다시 추천할까요?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetDialog = false
+                    onResetConfirm()
+                }) { Text("초기화") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) { Text("취소") }
+            }
         )
     }
 }
@@ -195,7 +236,7 @@ private fun GenrePieChart(ratios: List<GenreRatio>, modifier: Modifier = Modifie
     }
 }
 
-// 범례 한 줄: ● 장르 이름 ........ 00%
+// 범례 한 줄: ● 장르 이름 ........ 00% (0점)
 @Composable
 private fun LegendRow(ratio: GenreRatio) {
     Row(
@@ -216,10 +257,36 @@ private fun LegendRow(ratio: GenreRatio) {
             Text(text = ratio.genre, color = MyPageText, fontSize = 14.sp)
         }
         Text(
-            text = "${ratio.percent.roundToInt()}%",
+            text = "${ratio.percent.roundToInt()}%  (${ratio.score}점)",
             color = MyPageSubText,
             fontSize = 14.sp
         )
     }
 }
 
+// ---------------- Android Studio 미리보기용 (앱 실행과는 무관) ----------------
+
+// 점수 없음 / 초기화 직후 상태
+@Preview(name = "기록 없음", showBackground = true, backgroundColor = 0xFF121212, heightDp = 800)
+@Composable
+private fun MyPageEmptyPreview() {
+    MyPageContent(uiState = MyPageUiState(), onResetConfirm = {})
+}
+
+// 그래프 모양 확인용 예시 (미리보기 창에서만 보이고 앱에는 들어가지 않음)
+@Preview(name = "그래프 예시", showBackground = true, backgroundColor = 0xFF121212, heightDp = 800)
+@Composable
+private fun MyPageSamplePreview() {
+    MyPageContent(
+        uiState = MyPageUiState(
+            ratios = listOf(
+                GenreRatio("애니메이션", 45f, GenreChartColors[0], 9),
+                GenreRatio("로맨스", 25f, GenreChartColors[1], 5),
+                GenreRatio("SF", 20f, GenreChartColors[2], 4),
+                GenreRatio("기타", 10f, GenreChartColors[5], 2),
+            ),
+            message = genreMessage(16, "애니메이션")
+        ),
+        onResetConfirm = {}
+    )
+}

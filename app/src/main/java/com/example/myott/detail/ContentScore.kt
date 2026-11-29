@@ -84,4 +84,8 @@ interface ContentScoreDao {
     // 점수 높은 순 장르 목록 (추천 담당: 상위 3개 장르만 사용)
     @Query("SELECT * FROM genre_scores ORDER BY score DESC")
     fun observeGenreScores(): Flow<List<GenreScore>>
+
+    // 마이페이지 초기화: 모든 장르 점수를 0점으로
+    @Query("UPDATE genre_scores SET score = 0")
+    suspend fun resetAllGenreScores()
 }
