@@ -16,12 +16,11 @@ import kotlinx.coroutines.launch
 // 마이페이지에 보여줄 상태
 data class MyPageUiState(
     val ratios: List<GenreRatio> = emptyList(), // 원형 그래프 조각 (비어 있으면 "기록 없음")
-    val message: GenreMessage = genreMessage(null, null), // 상단 문구
 )
 
 // 마이페이지 ViewModel
-// - genre_scores 테이블의 장르 점수로 그래프 비율과 상단 문구를 만든다.
-// - 초기화 버튼을 누르면 장르 점수를 모두 0점으로 만든다.
+// - genre_scores 테이블의 장르 점수로 그래프 비율을 만든다.
+// - 초기화 버튼을 누르면 장르 점수를 0점으로, 관심 있음을 모두 해제한다.
 class MyPageViewModel(
     private val scoreRepository: ContentScoreRepository,
     genreRepository: GenreRepository,
@@ -37,7 +36,7 @@ class MyPageViewModel(
         val total = positive.sumOf { it.score }
 
         if (total == 0) {
-            MyPageUiState() // 점수가 없으면 빈 그래프 + 기본 문구
+            MyPageUiState() // 점수가 없으면 빈 그래프
         } else {
             fun nameOf(genreId: Int, fallback: String) = koreanNames[genreId] ?: fallback
 
@@ -61,22 +60,18 @@ class MyPageViewModel(
                 )
             ) else emptyList()
 
-            val first = positive.first() // 점수 1위 장르
-            MyPageUiState(
-                ratios = ratios,
-                message = genreMessage(first.genreId, nameOf(first.genreId, first.genreName))
-            )
+            MyPageUiState(ratios = ratios)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MyPageUiState())
 
-    // '취향 점수 초기화' 확인 버튼
-    fun resetScores() {
-        viewModelScope.launch { scoreRepository.resetGenreScores() }
+    // '취향 초기화' 확인 버튼
+    fun resetTaste() {
+        viewModelScope.launch { scoreRepository.resetTaste() }
     }
 
     companion object {
-        // 그래프에 따로 보여줄 최대 장르 수 (나머지는 "기타")
-        private const val MAX_SLICES = 5
+        // 그래프에 따로 보여줄 최대 장르 수 (나머지는 "기타" → 최대 8조각)
+        private const val MAX_SLICES = 7
 
         fun factory(
             scoreRepository: ContentScoreRepository,

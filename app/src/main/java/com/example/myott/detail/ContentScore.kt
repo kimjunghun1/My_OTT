@@ -88,4 +88,8 @@ interface ContentScoreDao {
     // 마이페이지 초기화: 모든 장르 점수를 0점으로
     @Query("UPDATE genre_scores SET score = 0")
     suspend fun resetAllGenreScores()
+
+    // 마이페이지 초기화: 관심 있음을 모두 해제 (관심 탭 목록이 비워지고 상세 화면 버튼도 꺼짐)
+    @Query("UPDATE content_records SET isInterested = 0")
+    suspend fun clearAllInterests()
 }
