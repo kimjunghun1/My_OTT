@@ -69,12 +69,12 @@ class PersonRecommendationViewModel(
                 val allDirectorWorks =
                     directorRecommendations.flatMap { it.works }
 
-                // 중복 제거, 최신순 정렬, 최대 10개 저장
+                // 중복 제거, 최신순 정렬, 최대 5개 저장
                 _directorWorks.value =
                     allDirectorWorks
                         .distinctBy { "${it.mediaType}_${it.id}" }
                         .sortedByDescending { it.releaseDate.orEmpty() }
-                        .take(10)
+                        .take(5)
 
 
                 // 배우 추천 작품 조회
@@ -85,12 +85,12 @@ class PersonRecommendationViewModel(
                 val allActorWorks =
                     actorRecommendations.flatMap { it.works }
 
-                // 중복 제거, 최신순 정렬, 최대 15개 저장
+                // 중복 제거, 최신순 정렬, 최대 8개 저장
                 _actorWorks.value =
                     allActorWorks
                         .distinctBy { "${it.mediaType}_${it.id}" }
                         .sortedByDescending { it.releaseDate.orEmpty() }
-                        .take(15)
+                        .take(8)
 
             } finally {
 

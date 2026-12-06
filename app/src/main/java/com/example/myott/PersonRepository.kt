@@ -2,45 +2,111 @@
 package com.example.myott
 
 import com.example.myott.API.Credits
-import kotlinx.coroutines.flow.Flow
+import com.example.myott.API.tmdbService
+import com.example.myott.BuildConfig
 
 class PersonRepository(
-    private val personDao: PersonDao
+    private val personDao: PersonDao,
+    private val recentContentDao: RecentContentDao
 ) {
 
-    // 최대 저장 인원
+    // 최종 저장 가능한 최대 인원
     private val MAX_DIRECTORS = 3
     private val MAX_ACTORS = 5
 
+    // 작품 하나에서 수집할 최대 인원
+    private val MAX_DIRECTORS_PER_CONTENT = 2
+    private val MAX_ACTORS_PER_CONTENT = 2
+
     // 감독 목록 실시간 관찰
-    val directors: Flow<List<PersonRecord>> =
-        personDao.observeDirectors()
+    val directors = personDao.observeDirectors()
 
     // 배우 목록 실시간 관찰
-    val actors: Flow<List<PersonRecord>> =
-        personDao.observeActors()
+    val actors = personDao.observeActors()
 
-    // 상세페이지의 제작진 정보에서 감독 등록
-    suspend fun registerDirectors(credits: Credits?) {
+    // 상세 화면 진입 시 최근 조회 작품과 인물 등록
+    suspend fun registerViewedContent(
+        movieId: Int,
+        mediaType: String,
+        currentCredits: Credits?
+    ) {
 
-        // 제작진 정보가 없으면 종료
-        if (credits?.crew == null) return
+        // 현재 조회한 작품 저장
+        recentContentDao.saveRecentContent(
+            RecentContentRecord(
+                movieId = movieId,
+                mediaType = mediaType
+            )
+        )
 
-        // 담당 직업이 Director인 사람만 필터링
-        val directorList = credits.crew.filter {
-            it.job == "Director" && !it.name.isNullOrBlank()
+        // 최근 조회 작품 목록 가져오기
+        val recentContents =
+            recentContentDao.getAllRecentContents()
+
+        // 최근 3개를 제외한 오래된 조회 기록 삭제
+        recentContents.drop(3).forEach { oldContent ->
+            recentContentDao.deleteRecentContent(
+                movieId = oldContent.movieId,
+                mediaType = oldContent.mediaType
+            )
         }
 
-        // 감독 목록 순서대로 저장
+        // 오래된 작품부터 최신 작품 순서로 처리
+        // 최신 작품의 인물이 최종적으로 남도록 하기 위함
+        for (content in recentContents.take(3).reversed()) {
+
+            // 현재 상세 화면에서 이미 가져온 크레딧은 재사용
+            val credits = if (
+                content.movieId == movieId &&
+                content.mediaType == mediaType
+            ) {
+                currentCredits
+            } else {
+
+                // 이전에 조회한 작품은 TMDB에서 크레딧 다시 가져오기
+                try {
+                    if (content.mediaType == "tv") {
+                        tmdbService.getTvDetail(
+                            tvId = content.movieId,
+                            apiKey = BuildConfig.TMDB_API_KEY
+                        ).credits
+                    } else {
+                        tmdbService.getMovieDetail(
+                            movieId = content.movieId,
+                            apiKey = BuildConfig.TMDB_API_KEY
+                        ).credits
+                    }
+                } catch (e: Exception) {
+                    // 해당 작품 조회 실패 시 다음 작품 처리
+                    null
+                }
+            }
+
+            // 해당 작품의 감독과 배우 등록
+            registerPeople(credits)
+        }
+    }
+
+    // 감독 등록
+    private suspend fun registerDirectors(credits: Credits?) {
+
+        if (credits?.crew == null) return
+
+        // Director인 사람만 선택하고 최대 2명까지 가져오기
+        val directorList = credits.crew
+            .filter {
+                it.job == "Director" &&
+                        !it.name.isNullOrBlank()
+            }
+            .distinctBy { it.id }
+            .take(MAX_DIRECTORS_PER_CONTENT)
+
         for (director in directorList) {
 
-            // 인물 ID와 이름이 존재하는지 확인
-            val personId = director.id
             val personName = director.name ?: continue
 
-            // 감독 저장
             registerPerson(
-                personId = personId,
+                personId = director.id,
                 personName = personName,
                 personType = "DIRECTOR",
                 maxCount = MAX_DIRECTORS
@@ -48,24 +114,21 @@ class PersonRepository(
         }
     }
 
-    // 상세페이지의 출연진 정보에서 배우 등록
-    suspend fun registerActors(credits: Credits?) {
+    // 배우 등록
+    private suspend fun registerActors(credits: Credits?) {
 
-        // 출연진 정보가 없으면 종료
         if (credits?.cast == null) return
 
-        // 출연 순서(order)가 빠른 배우 5명 선택
+        // 출연 순서가 빠른 배우 최대 2명 선택
         val actorList = credits.cast
             .sortedBy { it.order ?: Int.MAX_VALUE }
-            .take(MAX_ACTORS)
+            .distinctBy { it.id }
+            .take(MAX_ACTORS_PER_CONTENT)
 
-        // 배우 목록 순서대로 저장
         for (actor in actorList) {
 
-            // 이름이 없는 배우는 제외
             val personName = actor.name ?: continue
 
-            // 배우 저장
             registerPerson(
                 personId = actor.id,
                 personName = personName,
@@ -75,13 +138,10 @@ class PersonRepository(
         }
     }
 
-    // 감독과 배우 모두 등록
-    suspend fun registerPeople(credits: Credits?) {
+    // 감독과 배우 등록
+    private suspend fun registerPeople(credits: Credits?) {
 
-        // 감독 등록
         registerDirectors(credits)
-
-        // 배우 등록
         registerActors(credits)
     }
 
@@ -93,19 +153,19 @@ class PersonRepository(
         maxCount: Int
     ) {
 
-        // 이미 등록된 인물인지 확인
+        // 이미 저장된 인물인지 확인
         val existingPerson = personDao.getPerson(
             personId = personId,
             personType = personType
         )
 
-        // 이미 등록되어 있으면 중복 저장하지 않음
+        // 중복 인물은 저장하지 않음
         if (existingPerson != null) return
 
-        // 현재 등록된 인원 확인
+        // 현재 저장된 인원 확인
         val currentCount = personDao.getPersonCount(personType)
 
-        // 인원 제한을 초과하는 경우 가장 오래된 사람 삭제
+        // 최대 인원에 도달하면 가장 오래된 인물 삭제
         if (currentCount >= maxCount) {
             personDao.deleteOldestPerson(personType)
         }

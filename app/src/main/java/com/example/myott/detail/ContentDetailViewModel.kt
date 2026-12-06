@@ -71,8 +71,12 @@ class ContentDetailViewModel(
                 _uiState.value = DetailUiState(loading = false, detail = detail)
                 repository.recordDetailView(detail.genres.orEmpty())
 
-                // 추가 기능: 상세페이지 진입 시 감독과 배우 등록
-                personRepository.registerPeople(detail.credits)
+                // 최근 조회 작품 3개를 기준으로 감독과 배우 등록
+                personRepository.registerViewedContent(
+                    movieId = movieId,
+                    mediaType = mediaType,
+                    currentCredits = detail.credits
+                )
 
             } catch (e: Exception) {
                 _uiState.value = DetailUiState(

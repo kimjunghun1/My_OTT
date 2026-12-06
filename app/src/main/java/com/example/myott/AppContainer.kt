@@ -23,11 +23,13 @@ class AppContainer : Application() { // Application 클래스: 가장 먼저 생
         ContentScoreRepository(database.contentScoreDao())
     }
 
-    // 추가: 감독과 배우 정보 Repository
+    // 감독과 배우 정보 및 최근 조회 작품을 관리
     val personRepository by lazy {
-        PersonRepository(database.personDao())
+        PersonRepository(
+            database.personDao(),
+            database.recentContentDao()
+        )
     }
-
     // 추가: 배우 및 감독 추천 작품 Repository
     val personRecommendationRepository by lazy {
         PersonRecommendationRepository(personRepository)
