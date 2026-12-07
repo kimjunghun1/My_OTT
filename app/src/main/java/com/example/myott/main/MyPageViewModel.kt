@@ -1,0 +1,83 @@
+package com.example.myott.main
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.myott.GenreRepository
+import com.example.myott.detail.ContentScoreRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+// 마이페이지에 보여줄 상태
+data class MyPageUiState(
+    val ratios: List<GenreRatio> = emptyList(), // 원형 그래프 조각 (비어 있으면 "기록 없음")
+)
+
+// 마이페이지 ViewModel
+// - genre_scores 테이블의 장르 점수로 그래프 비율을 만든다.
+// - 초기화 버튼을 누르면 장르 점수를 0점으로, 관심 있음을 모두 해제한다.
+class MyPageViewModel(
+    private val scoreRepository: ContentScoreRepository,
+    genreRepository: GenreRepository,
+) : ViewModel() {
+
+    // 장르 점수 또는 장르 이름이 바뀔 때마다 자동으로 다시 계산된다.
+    val uiState: StateFlow<MyPageUiState> = combine(
+        scoreRepository.genreScores, // 장르별 점수 (높은 순)
+        genreRepository.allGenres    // 한국어로 보정된 장르 이름
+    ) { scores, genres ->
+        val koreanNames = genres.associate { it.genreId to it.genreName }
+        val positive = scores.filter { it.score > 0 }.sortedByDescending { it.score }
+        val total = positive.sumOf { it.score }
+
+        if (total == 0) {
+            MyPageUiState() // 점수가 없으면 빈 그래프
+        } else {
+            fun nameOf(genreId: Int, fallback: String) = koreanNames[genreId] ?: fallback
+
+            // 상위 MAX_SLICES개 장르는 각각 조각으로, 나머지는 "기타"로 묶는다
+            val top = positive.take(MAX_SLICES)
+            val restScore = positive.drop(MAX_SLICES).sumOf { it.score }
+
+            val ratios = top.mapIndexed { index, genreScore ->
+                GenreRatio(
+                    genre = nameOf(genreScore.genreId, genreScore.genreName),
+                    percent = genreScore.score * 100f / total,
+                    color = GenreChartColors[index],
+                    score = genreScore.score
+                )
+            } + if (restScore > 0) listOf(
+                GenreRatio(
+                    genre = "기타",
+                    percent = restScore * 100f / total,
+                    color = GenreChartColors.last(),
+                    score = restScore
+                )
+            ) else emptyList()
+
+            MyPageUiState(ratios = ratios)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MyPageUiState())
+
+    // '취향 초기화' 확인 버튼
+    fun resetTaste() {
+        viewModelScope.launch { scoreRepository.resetTaste() }
+    }
+
+    companion object {
+        // 그래프에 따로 보여줄 최대 장르 수 (나머지는 "기타" → 최대 8조각)
+        private const val MAX_SLICES = 7
+
+        fun factory(
+            scoreRepository: ContentScoreRepository,
+            genreRepository: GenreRepository,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { MyPageViewModel(scoreRepository, genreRepository) }
+        }
+    }
+}
