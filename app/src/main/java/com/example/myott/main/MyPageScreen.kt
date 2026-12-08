@@ -241,33 +241,3 @@ private fun LegendRow(ratio: GenreRatio) {
         )
     }
 }
-
-// ---------------- Android Studio 미리보기용 (앱 실행과는 무관) ----------------
-
-// 점수 없음 / 초기화 직후 상태
-@Preview(name = "기록 없음", showBackground = true, backgroundColor = 0xFF121212, heightDp = 800)
-@Composable
-private fun MyPageEmptyPreview() {
-    MyPageContent(uiState = MyPageUiState(), onResetConfirm = {})
-}
-
-// 그래프 모양 확인용 예시 (미리보기 창에서만 보이고 앱에는 들어가지 않음)
-@Preview(name = "그래프 예시", showBackground = true, backgroundColor = 0xFF121212, heightDp = 800)
-@Composable
-private fun MyPageSamplePreview() {
-    MyPageContent(
-        uiState = MyPageUiState(
-            ratios = listOf(
-                GenreRatio("애니메이션", 25f, GenreChartColors[0], 10),
-                GenreRatio("로맨스", 15f, GenreChartColors[1], 6),
-                GenreRatio("SF", 12.5f, GenreChartColors[2], 5),
-                GenreRatio("액션", 12.5f, GenreChartColors[3], 5),
-                GenreRatio("코미디", 10f, GenreChartColors[4], 4),
-                GenreRatio("드라마", 10f, GenreChartColors[5], 4),
-                GenreRatio("판타지", 7.5f, GenreChartColors[6], 3),
-                GenreRatio("기타", 7.5f, GenreChartColors[7], 3),
-            )
-        ),
-        onResetConfirm = {}
-    )
-}

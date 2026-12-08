@@ -636,9 +636,3 @@ private fun SearchResultRow(
         }
     }
 }
-
-@Preview(name = "OTT 검색", showBackground = true, widthDp = 360, heightDp = 780)
-@Composable
-private fun SearchScreenPreview() {
-    SearchScreen()
-}

@@ -30,9 +30,8 @@ class RecommendationRepository(
         // =====================================================================
         if (genreScores.isEmpty()) {
             val mainCandidates = if (preferredIds.isNotEmpty()) {
-                preferredIds.flatMap { genreId ->
-                    fetchMoviesAndTv(apiKey, genreId.toString(), page = (1..2).random())
-                }
+                val andGenresParam = preferredIds.joinToString(",")
+                fetchMoviesAndTv(apiKey, andGenresParam, page = 1)
             } else {
                 fetchTrending(apiKey)
             }
@@ -106,6 +105,9 @@ class RecommendationRepository(
             .distinctBy { it.mediaType to it.id }
             .filterNot { it.id in excludedIds }
             .filterNot { (it.mediaType to it.id) in pickedKeys }
+            .filter { movie ->
+                movie.genreIds.orEmpty().none { it in top3ScoreMap }
+            }
             .shuffled()
             .take(3) // 👈 뒤의 3개
 
